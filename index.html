@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="th" class="h-full bg-slate-50">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartHR - ระบบบันทึกข้อมูลบุคลากรองค์กร</title>
+
+    <!-- Google Fonts: Kanit -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Kanit', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0284c7',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            800: '#075985',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Supabase JS Client v2 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body { font-family: 'Kanit', sans-serif; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="h-full text-slate-800 flex flex-col md:flex-row antialiased selection:bg-brand-500 selection:text-white">
+
+    <!-- Global Fullscreen Loader -->
+    <div id="globalLoader" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex flex-col items-center justify-center transition-opacity duration-300 hidden">
+        <div class="bg-white p-5 rounded-2xl shadow-xl flex flex-col items-center gap-3">
+            <div class="w-10 h-10 border-4 border-brand-500 border-t-transparent rounded-full animate-spin"></div>
+            <p class="text-sm font-medium text-slate-600" id="loaderText">กำลังดำเนินการ...</p>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- VIEW: GUEST / LOGIN PAGE                   -->
+    <!-- ========================================== -->
+    <div id="loginView" class="w-full min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-brand-800 to-slate-900">
+        <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100 p-8 sm:p-10">
+            <div class="text-center mb-8">
+                <div class="w-16 h-16 bg-brand-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-brand-600 shadow-inner">
+                    <i data-lucide="users" class="w-8 h-8"></i>
+                </div>
+                <h1 class="text-2xl font-bold text-slate-900 tracking-tight">SmartHR System</h1>
+                <p class="text-xs text-slate-500 mt-1">ระบบบันทึกและจัดการข้อมูลบุคลากรองค์กร</p>
+            </div>
+
+            <form id="loginForm" class="space-y-5" onsubmit="handleLogin(event)">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">ชื่อผู้ใช้งาน (Username)</label>
+                    <div class="relative">
+                        <i data-lucide="user" class="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                        <input type="text" id="loginUsername" required placeholder="กรอกชื่อผู้ใช้งาน" 
+                            class="w-full pl-11 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition-all">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">รหัสผ่าน (Password)</label>
+                    <div class="relative">
+                        <i data-lucide="lock" class="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                        <input type="password" id="loginPassword" required placeholder="กรอกรหัสผ่าน" 
+                            class="w-full pl-11 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition-all">
+                    </div>
+                </div>
+
+                <div id="loginError" class="hidden text-xs text-red-500 bg-red-50 p-3 rounded-xl border border-red-100 flex items-center gap-2">
+                    <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+                    <span id="loginErrorMsg">ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง</span>
+                </div>
+
+                <button type="submit" class="w-full py-3 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white font-medium rounded-xl shadow-lg shadow-brand-500/30 transition-all flex items-center justify-center gap-2 text-sm">
+                    <i data-lucide="log-in" class="w-4 h-4"></i>
+                    <span>เข้าสู่ระบบ</span>
+                </button>
+            </form>
+
+            <div class="mt-8 pt-6 border-t border-slate-100 text-xs text-slate-500 text-center space-y-1">
+                <p class="font-semibold text-slate-600">บัญชีทดสอบระบบ:</p>
+                <p><span class="font-medium text-slate-700">Admin:</span> admin / admin123</p>
+                <p><span class="font-medium text-slate-700">HR:</span> hr / hr123</p>
+                <p><span class="font-medium text-slate-700">Employee:</span> somchai / user123</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- VIEW: MAIN APP (AUTHENTICATED)             -->
+    <!-- ========================================== -->
+    <div id="appView" class="w-full flex-1 flex flex-col md:flex-row min-h-screen hidden">
+
+        <!-- DESKTOP SIDEBAR -->
+        <aside class="hidden md:flex flex-col w-64 bg-slate-900 text-slate-300 border-r border-slate-800 shrink-0 sticky top-0 h-screen">
+            <div class="p-6 border-b border-slate-800 flex items-center gap-3">
+                <div class="w-10 h-10 bg-brand-600 rounded-xl flex items-center justify-center text-white font-bold shadow-lg shadow-brand-500/20">
+                    <i data-lucide="shield-check" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h2 class="font-bold text-white tracking-wide">SmartHR</h2>
+                    <p class="text-xs text-slate-400">Enterprise System</p>
+                </div>
+            </div>
+
+            <!-- User Info Badge -->
+            <div class="p-4 mx-4 my-4 bg-slate-800/60 rounded-2xl border border-slate-700/50 flex items-center gap-3">
+                <div class="w-9 h-9 rounded-full bg-brand-500/20 text-brand-400 flex items-center justify-center font-bold text-sm shrink-0" id="sidebarAvatar">
+                    U
+                </div>
+                <div class="overflow-hidden">
+                    <p class="text-sm font-semibold text-white truncate" id="sidebarUserName">User Name</p>
+                    <span class="inline-block text-[10px] px-2 py-0.5 rounded-full bg-slate-700 text-brand-400 font-medium uppercase tracking-wider" id="sidebarUserRole">ROLE</span>
+                </div>
+            </div>
+
+            <!-- Navigation Links -->
+            <nav class="flex-1 px-4 space-y-1 overflow-y-auto">
+                <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors hover:bg-slate-800 hover:text-white">
+                    <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+                    <span>แดชบอร์ด</span>
+                </button>
+                <button onclick="switchTab('employees')" id="nav-employees" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors hover:bg-slate-800 hover:text-white">
+                    <i data-lucide="users" class="w-5 h-5"></i>
+                    <span>จัดการบุคลากร</span>
+                </button>
+                <button onclick="switchTab('users')" id="nav-users" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors hover:bg-slate-800 hover:text-white role-admin-only">
+                    <i data-lucide="user-cog" class="w-5 h-5"></i>
+                    <span>จัดการสิทธิ์ผู้ใช้</span>
+                </button>
+                <button onclick="switchTab('profile')" id="nav-profile" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors hover:bg-slate-800 hover:text-white">
+                    <i data-lucide="user-circle" class="w-5 h-5"></i>
+                    <span>ข้อมูลส่วนตัว</span>
+                </button>
+            </nav>
+
+            <!-- Logout Button -->
+            <div class="p-4 border-t border-slate-800">
+                <button onclick="openLogoutModal()" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors">
+                    <i data-lucide="log-out" class="w-5 h-5"></i>
+                    <span>ออกจากระบบ</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- MAIN CONTENT AREA -->
+        <main class="flex-1 flex flex-col min-w-0 bg-slate-50 pb-20 md:pb-8">
+            <!-- Top Mobile Header -->
+            <header class="md:hidden bg-slate-900 text-white p-4 flex items-center justify-between sticky top-0 z-20 shadow-md">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center text-white">
+                        <i data-lucide="shield-check" class="w-5 h-5"></i>
+                    </div>
+                    <span class="font-bold tracking-wide">SmartHR</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs bg-slate-800 text-slate-300 px-2.5 py-1 rounded-full border border-slate-700" id="mobileHeaderUser">User</span>
+                    <button onclick="openLogoutModal()" class="text-slate-400 hover:text-red-400 p-1">
+                        <i data-lucide="log-out" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </header>
+
+            <div class="p-4 sm:p-6 lg:p-8 flex-1 max-w-7xl w-full mx-auto">
+                
+                <!-- TAB 1: DASHBOARD -->
+                <section id="tab-dashboard" class="tab-content space-y-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <h1 class="text-xl sm:text-2xl font-bold text-slate-900">ภาพรวมระบบ (Dashboard)</h1>
+                            <p class="text-xs sm:text-sm text-slate-500">สรุปข้อมูลสถิติมุมมองบุคลากรทั้งหมดในองค์กร</p>
+                        </div>
+                    </div>
+
+                    <!-- Metrics Grid -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+                        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3">
+                            <div class="w-10 h-10 sm:w-12 sm:h-12 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center shrink-0">
+                                <i data-lucide="users" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs text-slate-500 font-medium">พนักงานทั้งหมด</p>
+                                <h3 class="text-lg sm:text-2xl font-bold text-slate-900" id="dashTotalEmployees">0</h3>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3">
+                            <div class="w-10 h-10 sm:w-12 sm:h-12 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center shrink-0">
+                                <i data-lucide="building" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs text-slate-500 font-medium">จำนวนแผนก</p>
+                                <h3 class="text-lg sm:text-2xl font-bold text-slate-900" id="dashTotalDepts">0</h3>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3">
+                            <div class="w-10 h-10 sm:w-12 sm:h-12 bg-purple-50 text-purple-600 rounded-xl flex items-center justify-center shrink-0">
+                                <i data-lucide="wallet" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs text-slate-500 font-medium">เงินเดือนเฉลี่ย</p>
+                                <h3 class="text-lg sm:text-2xl font-bold text-slate-900" id="dashAvgSalary">฿0</h3>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3">
+                            <div class="w-10 h-10 sm:w-12 sm:h-12 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center shrink-0">
+                                <i data-lucide="user-check" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs text-slate-500 font-medium">ผู้ใช้งานระบบ</p>
+                                <h3 class="text-lg sm:text-2xl font-bold text-slate-900" id="dashTotalUsers">0</h3>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Charts Section -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+                            <h3 class="text-sm font-semibold text-slate-800 mb-4 flex items-center gap-2">
+                                <i data-lucide="pie-chart" class="w-4 h-4 text-brand-600"></i>
+                                สัดส่วนพนักงานแยกตามแผนก
+                            </h3>
+                            <div class="h-64 relative">
+                                <canvas id="chartDept"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+                            <h3 class="text-sm font-semibold text-slate-800 mb-4 flex items-center gap-2">
+                                <i data-lucide="bar-chart-3" class="w-4 h-4 text-brand-600"></i>
+                                เงินเดือนเฉลี่ยตามแผนก (บาท)
+                            </h3>
+                            <div class="h-64 relative">
+                                <canvas id="chartSalary"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB 2: EMPLOYEES MANAGEMENT -->
+                <section id="tab-employees" class="tab-content space-y-6 hidden">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <h1 class="text-xl sm:text-2xl font-bold text-slate-900">จัดการข้อมูลบุคลากร</h1>
+                            <p class="text-xs sm:text-sm text-slate-500">เพิ่ม ดู แก้ไข ลบ และออกรายงานข้อมูลพนักงาน</p>
+                        </div>
+                        <div class="flex items-center gap-2 self-start sm:self-auto">
+                            <button onclick="downloadCSVReport()" class="role-admin-hr px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-colors border border-slate-200">
+                                <i data-lucide="download" class="w-4 h-4"></i>
+                                <span>ดาวน์โหลด CSV</span>
+                            </button>
+                            <button onclick="openEmployeeModal()" class="role-admin-hr px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white font-medium rounded-xl text-xs sm:text-sm flex items-center gap-2 shadow-md shadow-brand-500/20 transition-all">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                                <span>เพิ่มพนักงาน</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Search Filter -->
+                    <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row gap-3">
+                        <div class="relative flex-1">
+                            <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input type="text" id="empSearchInput" oninput="renderEmployeesTable()" placeholder="ค้นหาชื่อ, รหัสพนักงาน, แผนก, ตำแหน่ง..." 
+                                class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+                        <select id="empFilterDept" onchange="renderEmployeesTable()" class="px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="">ทุกแผนก</option>
+                        </select>
+                    </div>
+
+                    <!-- Table Responsive Wrapper -->
+                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs sm:text-sm text-slate-600">
+                                <thead class="bg-slate-50 border-b border-slate-100 text-slate-700 font-semibold uppercase tracking-wider text-[11px]">
+                                    <tr>
+                                        <th class="py-3 px-4">รูปภาพ</th>
+                                        <th class="py-3 px-4">รหัส / ชื่อ-สกุล</th>
+                                        <th class="py-3 px-4">แผนก / ตำแหน่ง</th>
+                                        <th class="py-3 px-4">เงินเดือน</th>
+                                        <th class="py-3 px-4">การติดต่อ</th>
+                                        <th class="py-3 px-4 text-center">จัดการ</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="empTableBody" class="divide-y divide-slate-100">
+                                    <!-- Dynamic Rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB 3: USER MANAGEMENT (ADMIN ONLY) -->
+                <section id="tab-users" class="tab-content space-y-6 hidden">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <h1 class="text-xl sm:text-2xl font-bold text-slate-900">จัดการผู้ใช้งานระบบ (User Accounts)</h1>
+                            <p class="text-xs sm:text-sm text-slate-500">กำหนดสิทธิ์การเข้าใช้งานระบบ (Admin, HR, Employee)</p>
+                        </div>
+                        <button onclick="openUserModal()" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white font-medium rounded-xl text-xs sm:text-sm flex items-center gap-2 shadow-md shadow-brand-500/20 transition-all self-start sm:self-auto">
+                            <i data-lucide="user-plus" class="w-4 h-4"></i>
+                            <span>เพิ่มผู้ใช้งาน</span>
+                        </button>
+                    </div>
+
+                    <!-- Users Table -->
+                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs sm:text-sm text-slate-600">
+                                <thead class="bg-slate-50 border-b border-slate-100 text-slate-700 font-semibold uppercase tracking-wider text-[11px]">
+                                    <tr>
+                                        <th class="py-3 px-4">ชื่อผู้ใช้ (Username)</th>
+                                        <th class="py-3 px-4">ชื่อ-นามสกุล</th>
+                                        <th class="py-3 px-4">รหัสพนักงานผูกไว้</th>
+                                        <th class="py-3 px-4">สิทธิ์ (Role)</th>
+                                        <th class="py-3 px-4 text-center">จัดการ</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="userTableBody" class="divide-y divide-slate-100">
+                                    <!-- Dynamic Rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB 4: MY PROFILE (EMPLOYEE SELF-VIEW) -->
+                <section id="tab-profile" class="tab-content space-y-6 hidden">
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-bold text-slate-900">ข้อมูลส่วนตัวของฉัน</h1>
+                        <p class="text-xs sm:text-sm text-slate-500">รายละเอียดประวัติบุคลากรส่วนบุคคล</p>
+                    </div>
+
+                    <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden max-w-2xl mx-auto">
+                        <div class="h-32 bg-gradient-to-r from-brand-600 to-slate-800"></div>
+                        <div class="px-6 pb-6 relative">
+                            <div class="w-24 h-24 rounded-2xl bg-white border-4 border-white shadow-lg overflow-hidden absolute -top-12 left-6 bg-slate-100 flex items-center justify-center text-slate-400">
+                                <img id="profilePhoto" src="" class="w-full h-full object-cover hidden" 
+                                     onerror="this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden')">
+                                <div class="text-xs font-semibold text-slate-400">ไม่มีรูป</div>
+                            </div>
+
+                            <div class="pt-14 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div>
+                                    <h2 class="text-xl font-bold text-slate-900" id="profileName">-</h2>
+                                    <p class="text-xs text-brand-600 font-semibold mt-0.5" id="profilePosDept">-</p>
+                                </div>
+                                <span class="self-start px-3 py-1 bg-slate-100 rounded-full text-xs font-semibold text-slate-600 uppercase border border-slate-200" id="profileRoleBadge">ROLE</span>
+                            </div>
+
+                            <div class="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm">
+                                <div>
+                                    <span class="text-slate-400 block mb-0.5">รหัสพนักงาน</span>
+                                    <span class="font-semibold text-slate-700" id="profileEmpCode">-</span>
+                                </div>
+                                <div>
+                                    <span class="text-slate-400 block mb-0.5">เบอร์โทรศัพท์</span>
+                                    <span class="font-semibold text-slate-700" id="profilePhone">-</span>
+                                </div>
+                                <div>
+                                    <span class="text-slate-400 block mb-0.5">อีเมล</span>
+                                    <span class="font-semibold text-slate-700" id="profileEmail">-</span>
+                                </div>
+                                <div>
+                                    <span class="text-slate-400 block mb-0.5">เงินเดือน</span>
+                                    <span class="font-semibold text-slate-700" id="profileSalary">-</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
+        </main>
+
+        <!-- ========================================== -->
+        <!-- MOBILE BOTTOM NAVIGATION                   -->
+        <!-- ========================================== -->
+        <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-slate-900 text-slate-400 border-t border-slate-800 z-30 flex items-center justify-around h-16 px-2">
+            <button onclick="switchTab('dashboard')" id="m-nav-dashboard" class="flex flex-col items-center gap-1 flex-1 py-1">
+                <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">แดชบอร์ด</span>
+            </button>
+
+            <button onclick="switchTab('employees')" id="m-nav-employees" class="flex flex-col items-center gap-1 flex-1 py-1">
+                <i data-lucide="users" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">บุคลากร</span>
+            </button>
+
+            <!-- Admin Center Action Button (Mobile) -->
+            <button id="m-nav-admin-btn" onclick="toggleAdminPanel()" class="role-admin-only flex flex-col items-center justify-center -mt-5 bg-brand-600 text-white w-12 h-12 rounded-full shadow-lg shadow-brand-500/40 border-4 border-slate-900">
+                <i data-lucide="grid" class="w-6 h-6"></i>
+            </button>
+
+            <button onclick="switchTab('profile')" id="m-nav-profile" class="flex flex-col items-center gap-1 flex-1 py-1">
+                <i data-lucide="user-circle" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">ส่วนตัว</span>
+            </button>
+        </nav>
+
+        <!-- MOBILE ADMIN PANEL SLIDE-UP GRID -->
+        <div id="adminPanelOverlay" class="md:hidden fixed inset-0 bg-slate-900/60 z-40 hidden transition-opacity" onclick="toggleAdminPanel()"></div>
+        <div id="adminPanel" class="md:hidden fixed bottom-16 left-0 right-0 bg-white rounded-t-3xl p-5 z-40 transform translate-y-full transition-transform duration-300 shadow-2xl border-t border-slate-200">
+            <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
+                <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+                    <i data-lucide="shield" class="w-4 h-4 text-brand-600"></i>
+                    เมนูผู้ดูแลระบบ (Admin Panel)
+                </h3>
+                <button onclick="toggleAdminPanel()" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="grid grid-cols-3 gap-3">
+                <button onclick="switchTab('users'); toggleAdminPanel();" class="flex flex-col items-center gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-100 hover:bg-brand-50 hover:border-brand-100 transition-colors">
+                    <div class="w-10 h-10 bg-brand-100 text-brand-600 rounded-xl flex items-center justify-center">
+                        <i data-lucide="user-cog" class="w-5 h-5"></i>
+                    </div>
+                    <span class="text-[11px] font-medium text-slate-700">จัดการสิทธิ์</span>
+                </button>
+
+                <button onclick="openEmployeeModal(); toggleAdminPanel();" class="flex flex-col items-center gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-100 hover:bg-brand-50 hover:border-brand-100 transition-colors">
+                    <div class="w-10 h-10 bg-emerald-100 text-emerald-600 rounded-xl flex items-center justify-center">
+                        <i data-lucide="user-plus" class="w-5 h-5"></i>
+                    </div>
+                    <span class="text-[11px] font-medium text-slate-700">เพิ่มพนักงาน</span>
+                </button>
+
+                <button onclick="downloadCSVReport(); toggleAdminPanel();" class="flex flex-col items-center gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-100 hover:bg-brand-50 hover:border-brand-100 transition-colors">
+                    <div class="w-10 h-10 bg-purple-100 text-purple-600 rounded-xl flex items-center justify-center">
+                        <i data-lucide="download" class="w-5 h-5"></i>
+                    </div>
+                    <span class="text-[11px] font-medium text-slate-700">ดาวน์โหลด</span>
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODALS SECTION                             -->
+    <!-- ========================================== -->
+
+    <!-- Modal: Employee Form (Create / Edit) -->
+    <div id="empModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 my-8">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-5">
+                <h3 class="text-lg font-bold text-slate-900" id="empModalTitle">เพิ่มข้อมูลพนักงาน</h3>
+                <button onclick="closeEmployeeModal()" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="empForm" onsubmit="saveEmployee(event)" class="space-y-4 text-xs sm:text-sm">
+                <input type="hidden" id="empId">
+
+                <div class="flex flex-col items-center gap-3 mb-2">
+                    <div class="w-20 h-20 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center relative">
+                        <img id="empFormPhotoPreview" src="" class="w-full h-full object-cover hidden">
+                        <i data-lucide="camera" id="empFormPhotoIcon" class="w-8 h-8 text-slate-400"></i>
+                    </div>
+                    <label class="cursor-pointer text-xs font-semibold text-brand-600 hover:text-brand-700 bg-brand-50 px-3 py-1.5 rounded-xl border border-brand-100">
+                        <span>เลือกรูปภาพ...</span>
+                        <input type="file" id="empFormPhotoInput" accept="image/*" class="hidden" onchange="previewAndCompressImage(event)">
+                    </label>
+                    <input type="hidden" id="empFormPhotoUrl">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">รหัสพนักงาน</label>
+                        <input type="text" id="empCode" required placeholder="เช่น EMP004" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">ชื่อ-นามสกุล</label>
+                        <input type="text" id="empFullName" required placeholder="ชื่อ สกุล" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">แผนก</label>
+                        <input type="text" id="empDept" required placeholder="เช่น ฝ่ายบุคคล" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">ตำแหน่ง</label>
+                        <input type="text" id="empPosition" required placeholder="เช่น นักพัฒนาเว็บบริษัท" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">เงินเดือน (บาท)</label>
+                        <input type="number" id="empSalary" required placeholder="0.00" step="100" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">เบอร์โทรศัพท์</label>
+                        <input type="text" id="empPhone" placeholder="08X-XXX-XXXX" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">อีเมล</label>
+                    <input type="email" id="empEmail" placeholder="employee@company.com" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500">
+                </div>
+
+                <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+                    <button type="button" onclick="closeEmployeeModal()" class="px-4 py-2.5 text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 font-medium">ยกเลิก</button>
+                    <button type="submit" class="px-5 py-2.5 bg-brand-600 text-white rounded-xl hover:bg-brand-700 font-medium shadow-md shadow-brand-500/20">บันทึก</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: User Form (Admin Only) -->
+    <div id="userModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-5">
+                <h3 class="text-lg font-bold text-slate-900" id="userModalTitle">เพิ่มผู้ใช้งานระบบ</h3>
+                <button onclick="closeUserModal()" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="userForm" onsubmit="saveUser(event)" class="space-y-4 text-xs sm:text-sm">
+                <input type="hidden" id="userId">
+
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">ชื่อผู้ใช้งาน (Username)</label>
+                    <input type="text" id="uUsername" required class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">รหัสผ่าน (Password)</label>
+                    <input type="password" id="uPassword" required class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">ชื่อ-นามสกุล</label>
+                    <input type="text" id="uFullName" required class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">สิทธิ์การใช้งาน (Role)</label>
+                    <select id="uRole" required class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500">
+                        <option value="employee">Employee (ดูข้อมูลตนเอง)</option>
+                        <option value="hr">HR (จัดการข้อมูลพนักงาน)</option>
+                        <option value="admin">Admin (ผู้ดูแลระบบทั้งหมด)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">ผูกรหัสพนักงาน (ถ้ามี)</label>
+                    <select id="uEmpCode" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500">
+                        <option value="">-- ไม่ระบุ --</option>
+                    </select>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+                    <button type="button" onclick="closeUserModal()" class="px-4 py-2.5 text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 font-medium">ยกเลิก</button>
+                    <button type="submit" class="px-5 py-2.5 bg-brand-600 text-white rounded-xl hover:bg-brand-700 font-medium shadow-md shadow-brand-500/20">บันทึก</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Logout Confirmation -->
+    <div id="logoutModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border border-slate-100">
+            <div class="w-12 h-12 bg-red-50 text-red-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="log-out" class="w-6 h-6"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-900 mb-1">ยืนยันการออกจากระบบ?</h3>
+            <p class="text-xs text-slate-500 mb-6">คุณต้องการออกจากระบบ SmartHR ใช่หรือไม่</p>
+            <div class="flex items-center gap-3">
+                <button onclick="closeLogoutModal()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium text-xs">ยกเลิก</button>
+                <button onclick="confirmLogout()" class="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-medium text-xs shadow-md shadow-red-500/20">ออกจากระบบ</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- JAVASCRIPT APPLICATION LOGIC               -->
+    <!-- ========================================== -->
+    <script>
+        // --------------------------------------------------------
+        // 1. SUPABASE CLIENT INITIALIZATION
+        // --------------------------------------------------------
+        const SUPABASE_URL = 'https://bisjrieaglyjmofsxjkw.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable__4-fCxHitmEhbz6MqUaxZw_CD5mg_w9';
+
+        // Custom variable name to avoid global window collision
+        const sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        // State Variables
+        let currentUser = null;
+        let employeesData = [];
+        let usersData = [];
+        let deptChartInstance = null;
+        let salaryChartInstance = null;
+
+        // Init App
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            checkSession();
+        });
+
+        // --------------------------------------------------------
+        // 2. UI UTILITIES & LOADERS
+        // --------------------------------------------------------
+        function showLoader(text = 'กำลังดำเนินการ...') {
+            document.getElementById('loaderText').innerText = text;
+            document.getElementById('globalLoader').classList.remove('hidden');
+        }
+
+        function hideLoader() {
+            document.getElementById('globalLoader').classList.add('hidden');
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.nav-btn').forEach(el => {
+                el.classList.remove('bg-slate-800', 'text-white');
+                el.classList.add('text-slate-300');
+            });
+
+            const activeTab = document.getElementById(`tab-${tabName}`);
+            if (activeTab) activeTab.classList.remove('hidden');
+
+            const navBtn = document.getElementById(`nav-${tabName}`);
+            if (navBtn) {
+                navBtn.classList.add('bg-slate-800', 'text-white');
+                navBtn.classList.remove('text-slate-300');
+            }
+
+            if (tabName === 'dashboard') renderDashboard();
+            if (tabName === 'employees') renderEmployeesTable();
+            if (tabName === 'users') renderUsersTable();
+            if (tabName === 'profile') renderMyProfile();
+        }
+
+        function toggleAdminPanel() {
+            const overlay = document.getElementById('adminPanelOverlay');
+            const panel = document.getElementById('adminPanel');
+            
+            if (panel.classList.contains('translate-y-full')) {
+                overlay.classList.remove('hidden');
+                panel.classList.remove('translate-y-full');
+            } else {
+                overlay.classList.add('hidden');
+                panel.classList.add('translate-y-full');
+            }
+        }
+
+        // --------------------------------------------------------
+        // 3. AUTHENTICATION (CUSTOM LOGIN)
+        // --------------------------------------------------------
+        async function checkSession() {
+            const savedUser = localStorage.getItem('smart_hr_user');
+            if (savedUser) {
+                currentUser = JSON.parse(savedUser);
+                await setupAuthenticatedView();
+            } else {
+                setupGuestView();
+            }
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const usernameInput = document.getElementById('loginUsername').value.trim();
+            const passwordInput = document.getElementById('loginPassword').value.trim();
+            const errBox = document.getElementById('loginError');
+
+            errBox.classList.add('hidden');
+            showLoader('กำลังตรวจสอบข้อมูล...');
+
+            try {
+                const { data, error } = await sbClient
+                    .from('users')
+                    .select('*')
+                    .eq('username', usernameInput)
+                    .eq('password', passwordInput)
+                    .single();
+
+                if (error || !data) {
+                    throw new Error('ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง');
+                }
+
+                currentUser = data;
+                localStorage.setItem('smart_hr_user', JSON.stringify(currentUser));
+                await setupAuthenticatedView();
+
+            } catch (err) {
+                errBox.classList.remove('hidden');
+                document.getElementById('loginErrorMsg').innerText = err.message;
+            } finally {
+                hideLoader();
+            }
+        }
+
+        async function setupAuthenticatedView() {
+            document.getElementById('loginView').classList.add('hidden');
+            document.getElementById('appView').classList.remove('hidden');
+
+            // Set User Info
+            document.getElementById('sidebarUserName').innerText = currentUser.full_name;
+            document.getElementById('sidebarUserRole').innerText = currentUser.role;
+            document.getElementById('sidebarAvatar').innerText = currentUser.full_name.charAt(0).toUpperCase();
+            document.getElementById('mobileHeaderUser').innerText = currentUser.full_name;
+
+            // Role Access Control Adjustments
+            const isEmployee = currentUser.role === 'employee';
+            const isAdmin = currentUser.role === 'admin';
+
+            document.querySelectorAll('.role-admin-only').forEach(el => {
+                el.style.display = isAdmin ? '' : 'none';
+            });
+
+            document.querySelectorAll('.role-admin-hr').forEach(el => {
+                el.style.display = isEmployee ? 'none' : '';
+            });
+
+            await loadInitialData();
+
+            // Default view based on role
+            if (isEmployee) {
+                switchTab('profile');
+            } else {
+                switchTab('dashboard');
+            }
+        }
+
+        function setupGuestView() {
+            currentUser = null;
+            localStorage.removeItem('smart_hr_user');
+            document.getElementById('appView').classList.add('hidden');
+            document.getElementById('loginView').classList.remove('hidden');
+        }
+
+        function openLogoutModal() {
+            document.getElementById('logoutModal').classList.remove('hidden');
+        }
+
+        function closeLogoutModal() {
+            document.getElementById('logoutModal').classList.add('hidden');
+        }
+
+        function confirmLogout() {
+            closeLogoutModal();
+            setupGuestView();
+        }
+
+        // --------------------------------------------------------
+        // 4. DATA FETCHING & SYNCHRONIZATION
+        // --------------------------------------------------------
+        async function loadInitialData() {
+            showLoader('กำลังโหลดข้อมูล...');
+            try {
+                const [empRes, userRes] = await Promise.all([
+                    sbClient.from('employees').select('*').order('id', { ascending: false }),
+                    sbClient.from('users').select('*').order('id', { ascending: false })
+                ]);
+
+                if (empRes.error) throw empRes.error;
+                if (userRes.error) throw userRes.error;
+
+                employeesData = empRes.data || [];
+                usersData = userRes.data || [];
+
+                populateDeptFilter();
+            } catch (err) {
+                console.error('Error loading data:', err);
+            } finally {
+                hideLoader();
+            }
+        }
+
+        // --------------------------------------------------------
+        // 5. DASHBOARD & CHARTS
+        // --------------------------------------------------------
+        function renderDashboard() {
+            const totalEmps = employeesData.length;
+            const depts = [...new Set(employeesData.map(e => e.department))];
+            const avgSalary = totalEmps > 0 ? (employeesData.reduce((acc, curr) => acc + Number(curr.salary), 0) / totalEmps) : 0;
+            const totalUsers = usersData.length;
+
+            document.getElementById('dashTotalEmployees').innerText = totalEmps.toLocaleString();
+            document.getElementById('dashTotalDepts').innerText = depts.length.toLocaleString();
+            document.getElementById('dashAvgSalary').innerText = `฿${Math.round(avgSalary).toLocaleString()}`;
+            document.getElementById('dashTotalUsers').innerText = totalUsers.toLocaleString();
+
+            // Render Charts
+            const deptCounts = {};
+            const deptSalaries = {};
+
+            employeesData.forEach(e => {
+                deptCounts[e.department] = (deptCounts[e.department] || 0) + 1;
+                deptSalaries[e.department] = deptSalaries[e.department] || [];
+                deptSalaries[e.department].push(Number(e.salary));
+            });
+
+            const deptLabels = Object.keys(deptCounts);
+            const deptDataValues = Object.values(deptCounts);
+            const deptAvgSalaryValues = deptLabels.map(d => {
+                const arr = deptSalaries[d];
+                return arr.reduce((a, b) => a + b, 0) / arr.length;
+            });
+
+            // Pie Chart
+            if (deptChartInstance) deptChartInstance.destroy();
+            const ctx1 = document.getElementById('chartDept').getContext('2d');
+            deptChartInstance = new Chart(ctx1, {
+                type: 'doughnut',
+                data: {
+                    labels: deptLabels,
+                    datasets: [{
+                        data: deptDataValues,
+                        backgroundColor: ['#0284c7', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#64748b']
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            // Bar Chart
+            if (salaryChartInstance) salaryChartInstance.destroy();
+            const ctx2 = document.getElementById('chartSalary').getContext('2d');
+            salaryChartInstance = new Chart(ctx2, {
+                type: 'bar',
+                data: {
+                    labels: deptLabels,
+                    datasets: [{
+                        label: 'เงินเดือนเฉลี่ย (บาท)',
+                        data: deptAvgSalaryValues,
+                        backgroundColor: '#0284c7'
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+        }
+
+        // --------------------------------------------------------
+        // 6. EMPLOYEES CRUD & TABLE RENDER
+        // --------------------------------------------------------
+        function populateDeptFilter() {
+            const depts = [...new Set(employeesData.map(e => e.department))];
+            const select = document.getElementById('empFilterDept');
+            select.innerHTML = '<option value="">ทุกแผนก</option>';
+            depts.forEach(d => {
+                select.innerHTML += `<option value="${d}">${d}</option>`;
+            });
+        }
+
+        function renderEmployeesTable() {
+            const tbody = document.getElementById('empTableBody');
+            const search = document.getElementById('empSearchInput').value.toLowerCase();
+            const filterDept = document.getElementById('empFilterDept').value;
+
+            // Role Access Filter
+            let list = [...employeesData];
+            if (currentUser.role === 'employee') {
+                list = list.filter(e => e.emp_code === currentUser.emp_code);
+            }
+
+            list = list.filter(e => {
+                const matchSearch = e.full_name.toLowerCase().includes(search) || 
+                                    e.emp_code.toLowerCase().includes(search) ||
+                                    e.position.toLowerCase().includes(search);
+                const matchDept = filterDept === '' || e.department === filterDept;
+                return matchSearch && matchDept;
+            });
+
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-400">ไม่พบข้อมูลบุคลากร</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = list.map(e => `
+                <tr class="hover:bg-slate-50/80 transition-colors">
+                    <td class="py-3 px-4">
+                        <div class="w-10 h-10 rounded-xl bg-slate-100 overflow-hidden border border-slate-200 flex items-center justify-center text-slate-400 text-xs">
+                            ${e.photo_url ? 
+                                `<img src="${e.photo_url}" class="w-full h-full object-cover" onerror="this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden')">
+                                 <i data-lucide="user" class="w-5 h-5 hidden"></i>` 
+                                : `<i data-lucide="user" class="w-5 h-5"></i>`}
+                        </div>
+                    </td>
+                    <td class="py-3 px-4">
+                        <div class="font-medium text-slate-900">${e.full_name}</div>
+                        <div class="text-[11px] text-slate-400">${e.emp_code}</div>
+                    </td>
+                    <td class="py-3 px-4">
+                        <div class="text-slate-800 font-medium">${e.department}</div>
+                        <div class="text-[11px] text-slate-400">${e.position}</div>
+                    </td>
+                    <td class="py-3 px-4 font-semibold text-slate-800">
+                        ฿${Number(e.salary).toLocaleString()}
+                    </td>
+                    <td class="py-3 px-4 text-slate-500">
+                        <div>${e.phone || '-'}</div>
+                        <div class="text-[11px]">${e.email || '-'}</div>
+                    </td>
+                    <td class="py-3 px-4 text-center">
+                        ${(currentUser.role === 'admin' || currentUser.role === 'hr') ? `
+                            <div class="flex items-center justify-center gap-1">
+                                <button onclick="openEmployeeModal(${e.id})" class="p-1.5 text-slate-500 hover:text-brand-600 rounded-lg hover:bg-brand-50">
+                                    <i data-lucide="edit-3" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="deleteEmployee(${e.id})" class="p-1.5 text-slate-500 hover:text-red-600 rounded-lg hover:bg-red-50">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        ` : `<span class="text-xs text-slate-400">ดูได้อย่างเดียว</span>`}
+                    </td>
+                </tr>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        function openEmployeeModal(id = null) {
+            document.getElementById('empForm').reset();
+            document.getElementById('empId').value = '';
+            document.getElementById('empFormPhotoUrl').value = '';
+            document.getElementById('empFormPhotoPreview').classList.add('hidden');
+            document.getElementById('empFormPhotoIcon').classList.remove('hidden');
+
+            if (id) {
+                const emp = employeesData.find(e => e.id === id);
+                if (emp) {
+                    document.getElementById('empModalTitle').innerText = 'แก้ไขข้อมูลพนักงาน';
+                    document.getElementById('empId').value = emp.id;
+                    document.getElementById('empCode').value = emp.emp_code;
+                    document.getElementById('empFullName').value = emp.full_name;
+                    document.getElementById('empDept').value = emp.department;
+                    document.getElementById('empPosition').value = emp.position;
+                    document.getElementById('empSalary').value = emp.salary;
+                    document.getElementById('empPhone').value = emp.phone || '';
+                    document.getElementById('empEmail').value = emp.email || '';
+                    
+                    if (emp.photo_url) {
+                        document.getElementById('empFormPhotoUrl').value = emp.photo_url;
+                        document.getElementById('empFormPhotoPreview').src = emp.photo_url;
+                        document.getElementById('empFormPhotoPreview').classList.remove('hidden');
+                        document.getElementById('empFormPhotoIcon').classList.add('hidden');
+                    }
+                }
+            } else {
+                document.getElementById('empModalTitle').innerText = 'เพิ่มข้อมูลพนักงานใหม่';
+            }
+
+            document.getElementById('empModal').classList.remove('hidden');
+        }
+
+        function closeEmployeeModal() {
+            document.getElementById('empModal').classList.add('hidden');
+        }
+
+        // Image Compression Logic
+        async function previewAndCompressImage(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            showLoader('กำลังบีบอัดรูปภาพ...');
+
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = function(event) {
+                const img = new Image();
+                img.src = event.target.result;
+                img.onload = async function() {
+                    const canvas = document.createElement('canvas');
+                    const MAX_WIDTH = 400;
+                    const scaleFactor = MAX_WIDTH / img.width;
+                    canvas.width = MAX_WIDTH;
+                    canvas.height = img.height * scaleFactor;
+
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+                    canvas.toBlob(async (blob) => {
+                        try {
+                            const fileName = `emp_${Date.now()}.jpg`;
+                            const { data, error } = await sbClient.storage
+                                .from('employee-photos')
+                                .upload(fileName, blob, { contentType: 'image/jpeg' });
+
+                            if (error) throw error;
+
+                            const { data: publicUrlData } = sbClient.storage
+                                .from('employee-photos')
+                                .getPublicUrl(fileName);
+
+                            const uploadedUrl = publicUrlData.publicUrl;
+                            document.getElementById('empFormPhotoUrl').value = uploadedUrl;
+                            document.getElementById('empFormPhotoPreview').src = uploadedUrl;
+                            document.getElementById('empFormPhotoPreview').classList.remove('hidden');
+                            document.getElementById('empFormPhotoIcon').classList.add('hidden');
+
+                        } catch (err) {
+                            alert('อัปโหลดรูปภาพไม่สำเร็จ: ' + err.message);
+                        } finally {
+                            hideLoader();
+                        }
+                    }, 'image/jpeg', 0.7); // 70% compression ratio
+                }
+            }
+        }
+
+        async function saveEmployee(e) {
+            e.preventDefault();
+            showLoader('กำลังบันทึกข้อมูล...');
+
+            const id = document.getElementById('empId').value;
+            const payload = {
+                emp_code: document.getElementById('empCode').value.trim(),
+                full_name: document.getElementById('empFullName').value.trim(),
+                department: document.getElementById('empDept').value.trim(),
+                position: document.getElementById('empPosition').value.trim(),
+                salary: parseFloat(document.getElementById('empSalary').value),
+                phone: document.getElementById('empPhone').value.trim(),
+                email: document.getElementById('empEmail').value.trim(),
+                photo_url: document.getElementById('empFormPhotoUrl').value
+            };
+
+            try {
+                if (id) {
+                    const { error } = await sbClient.from('employees').update(payload).eq('id', id);
+                    if (error) throw error;
+                } else {
+                    const { error } = await sbClient.from('employees').insert([payload]);
+                    if (error) throw error;
+                }
+
+                closeEmployeeModal();
+                await loadInitialData();
+                renderEmployeesTable();
+            } catch (err) {
+                alert('เกิดข้อผิดพลาดในการบันทึก: ' + err.message);
+            } finally {
+                hideLoader();
+            }
+        }
+
+        async function deleteEmployee(id) {
+            if (!confirm('คุณต้องการลบข้อมูลพนักงานคนนี้ใช่หรือไม่?')) return;
+            showLoader('กำลังลบข้อมูล...');
+            try {
+                const { error } = await sbClient.from('employees').delete().eq('id', id);
+                if (error) throw error;
+                await loadInitialData();
+                renderEmployeesTable();
+            } catch (err) {
+                alert('ลบข้อมูลไม่สำเร็จ: ' + err.message);
+            } finally {
+                hideLoader();
+            }
+        }
+
+        // CSV Report Export
+        function downloadCSVReport() {
+            if (employeesData.length === 0) {
+                alert('ไม่มีข้อมูลสำหรับดาวน์โหลด');
+                return;
+            }
+
+            let csvContent = "data:text/csv;charset=utf-8,\uFEFF";
+            csvContent += "รหัสพนักงาน,ชื่อ-นามสกุล,แผนก,ตำแหน่ง,เงินเดือน,เบอร์โทรศัพท์,อีเมล\n";
+
+            employeesData.forEach(e => {
+                csvContent += `"${e.emp_code}","${e.full_name}","${e.department}","${e.position}","${e.salary}","${e.phone || ''}","${e.email || ''}"\n`;
+            });
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `SmartHR_Employees_Report_${new Date().toISOString().slice(0,10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // --------------------------------------------------------
+        // 7. USER MANAGEMENT (ADMIN ONLY)
+        // --------------------------------------------------------
+        function renderUsersTable() {
+            const tbody = document.getElementById('userTableBody');
+            
+            if (usersData.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="text-center py-8 text-slate-400">ไม่พบข้อมูลผู้ใช้งาน</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = usersData.map(u => `
+                <tr class="hover:bg-slate-50/80 transition-colors">
+                    <td class="py-3 px-4 font-semibold text-slate-800">${u.username}</td>
+                    <td class="py-3 px-4 text-slate-700">${u.full_name}</td>
+                    <td class="py-3 px-4 text-slate-500">${u.emp_code || '-'}</td>
+                    <td class="py-3 px-4">
+                        <span class="px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider 
+                            ${u.role === 'admin' ? 'bg-purple-100 text-purple-700 border border-purple-200' : 
+                              u.role === 'hr' ? 'bg-blue-100 text-blue-700 border border-blue-200' : 
+                              'bg-slate-100 text-slate-600 border border-slate-200'}">
+                            ${u.role}
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 text-center">
+                        <div class="flex items-center justify-center gap-1">
+                            <button onclick="openUserModal(${u.id})" class="p-1.5 text-slate-500 hover:text-brand-600 rounded-lg hover:bg-brand-50">
+                                <i data-lucide="edit-3" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="deleteUser(${u.id})" class="p-1.5 text-slate-500 hover:text-red-600 rounded-lg hover:bg-red-50">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        function openUserModal(id = null) {
+            document.getElementById('userForm').reset();
+            document.getElementById('userId').value = '';
+
+            // Populate Employee binding select box
+            const empSelect = document.getElementById('uEmpCode');
+            empSelect.innerHTML = '<option value="">-- ไม่ระบุ --</option>';
+            employeesData.forEach(e => {
+                empSelect.innerHTML += `<option value="${e.emp_code}">${e.emp_code} - ${e.full_name}</option>`;
+            });
+
+            if (id) {
+                const u = usersData.find(x => x.id === id);
+                if (u) {
+                    document.getElementById('userModalTitle').innerText = 'แก้ไขผู้ใช้งาน';
+                    document.getElementById('userId').value = u.id;
+                    document.getElementById('uUsername').value = u.username;
+                    document.getElementById('uPassword').value = u.password;
+                    document.getElementById('uFullName').value = u.full_name;
+                    document.getElementById('uRole').value = u.role;
+                    document.getElementById('uEmpCode').value = u.emp_code || '';
+                }
+            } else {
+                document.getElementById('userModalTitle').innerText = 'เพิ่มผู้ใช้งานใหม่';
+            }
+
+            document.getElementById('userModal').classList.remove('hidden');
+        }
+
+        function closeUserModal() {
+            document.getElementById('userModal').classList.add('hidden');
+        }
+
+        async function saveUser(e) {
+            e.preventDefault();
+            showLoader('กำลังบันทึกผู้ใช้...');
+
+            const id = document.getElementById('userId').value;
+            const payload = {
+                username: document.getElementById('uUsername').value.trim(),
+                password: document.getElementById('uPassword').value.trim(),
+                full_name: document.getElementById('uFullName').value.trim(),
+                role: document.getElementById('uRole').value,
+                emp_code: document.getElementById('uEmpCode').value || null
+            };
+
+            try {
+                if (id) {
+                    const { error } = await sbClient.from('users').update(payload).eq('id', id);
+                    if (error) throw error;
+                } else {
+                    const { error } = await sbClient.from('users').insert([payload]);
+                    if (error) throw error;
+                }
+
+                closeUserModal();
+                await loadInitialData();
+                renderUsersTable();
+            } catch (err) {
+                alert('เกิดข้อผิดพลาดในการบันทึกผู้ใช้: ' + err.message);
+            } finally {
+                hideLoader();
+            }
+        }
+
+        async function deleteUser(id) {
+            if (!confirm('คุณต้องการลบผู้ใช้งานนี้ใช่หรือไม่?')) return;
+            showLoader('กำลังลบผู้ใช้งาน...');
+            try {
+                const { error } = await sbClient.from('users').delete().eq('id', id);
+                if (error) throw error;
+                await loadInitialData();
+                renderUsersTable();
+            } catch (err) {
+                alert('ลบผู้ใช้งานไม่สำเร็จ: ' + err.message);
+            } finally {
+                hideLoader();
+            }
+        }
+
+        // --------------------------------------------------------
+        // 8. EMPLOYEE SELF PROFILE VIEW
+        // --------------------------------------------------------
+        function renderMyProfile() {
+            document.getElementById('profileName').innerText = currentUser.full_name;
+            document.getElementById('profileRoleBadge').innerText = currentUser.role;
+
+            const myEmp = employeesData.find(e => e.emp_code === currentUser.emp_code);
+            if (myEmp) {
+                document.getElementById('profilePosDept').innerText = `${myEmp.position} · ${myEmp.department}`;
+                document.getElementById('profileEmpCode').innerText = myEmp.emp_code;
+                document.getElementById('profilePhone').innerText = myEmp.phone || '-';
+                document.getElementById('profileEmail').innerText = myEmp.email || '-';
+                document.getElementById('profileSalary').innerText = `฿${Number(myEmp.salary).toLocaleString()}`;
+
+                const photoImg = document.getElementById('profilePhoto');
+                if (myEmp.photo_url) {
+                    photoImg.src = myEmp.photo_url;
+                    photoImg.classList.remove('hidden');
+                } else {
+                    photoImg.classList.add('hidden');
+                }
+            } else {
+                document.getElementById('profilePosDept').innerText = 'ไม่ได้ผูกรหัสพนักงาน';
+                document.getElementById('profileEmpCode').innerText = currentUser.emp_code || '-';
+                document.getElementById('profilePhone').innerText = '-';
+                document.getElementById('profileEmail').innerText = '-';
+                document.getElementById('profileSalary').innerText = '-';
+            }
+        }
+    </script>
+</body>
+</html>
